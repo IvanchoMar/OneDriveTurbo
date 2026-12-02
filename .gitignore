@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Build outputs (AppImage distributed separately)
+build/
+dist/
+*.spec
+
+# Download state and temporary files
+*.otd.json
+*.part
+
+# OS/editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
