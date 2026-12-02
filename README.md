@@ -60,3 +60,10 @@ El código fuente está disponible en este repositorio. Los binarios y paquetes 
 ## Licencia
 
 Este proyecto todavía no incluye un archivo de licencia.
+
+
+## Generar una versión para descargar
+
+El flujo **Build and publish release** compila un AppImage x86_64 para Bazzite/CachyOS y un ejecutable `.exe` x86_64 para Windows, y los publica juntos en GitHub Releases.
+
+Para iniciarlo: abre la pestaña **Actions**, elige **Build and publish release**, pulsa **Run workflow**, deja o escribe la etiqueta de versión (por ejemplo, `v1.0.0`) y vuelve a pulsar **Run workflow**. El Release aparecerá cuando terminen ambas compilaciones.
