@@ -1,0 +1,109 @@
+name: Build and publish release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Etiqueta de la versión (por ejemplo, v1.0.0)"
+        required: true
+        type: string
+        default: "v1.0.0"
+
+permissions:
+  contents: write
+
+jobs:
+  linux-appimage:
+    name: Build Linux AppImage (Bazzite / CachyOS)
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libfuse2
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pyinstaller
+      - name: Build standalone application
+        run: pyinstaller --clean --noconfirm --onefile --windowed --name OneDriveTurbo main.py
+      - name: Package AppImage
+        run: |
+          mkdir -p AppDir/usr/bin AppDir/usr/share/applications AppDir/usr/share/icons/hicolor/scalable/apps
+          cp dist/OneDriveTurbo AppDir/usr/bin/OneDriveTurbo
+          cp assets/onedrive-turbo.svg AppDir/usr/share/icons/hicolor/scalable/apps/onedrive-turbo.svg
+          cat > AppDir/onedrive-turbo.desktop <<'EOF'
+          [Desktop Entry]
+          Type=Application
+          Name=OneDrive Turbo Downloader
+          Comment=Descarga archivos y carpetas compartidas de OneDrive
+          Exec=OneDriveTurbo
+          Icon=onedrive-turbo
+          Terminal=false
+          Categories=Network;FileTransfer;
+          EOF
+          cp AppDir/onedrive-turbo.desktop AppDir/usr/share/applications/onedrive-turbo.desktop
+          cat > AppDir/AppRun <<'EOF'
+          #!/bin/sh
+          HERE="$(dirname "$(readlink -f "$0")")"
+          exec "$HERE/usr/bin/OneDriveTurbo" "$@"
+          EOF
+          chmod +x AppDir/AppRun
+          curl -fL --retry 3 -o appimagetool.AppImage https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x appimagetool.AppImage
+          ARCH=x86_64 ./appimagetool.AppImage AppDir OneDriveTurbo-Linux-x86_64.AppImage
+      - name: Upload AppImage artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OneDriveTurbo-Linux-x86_64
+          path: OneDriveTurbo-Linux-x86_64.AppImage
+          if-no-files-found: error
+
+  windows-exe:
+    name: Build Windows executable
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pyinstaller
+      - name: Build standalone executable
+        run: pyinstaller --clean --noconfirm --onefile --windowed --name OneDriveTurbo main.py
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OneDriveTurbo-Windows-x86_64
+          path: dist/OneDriveTurbo.exe
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [linux-appimage, windows-exe]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Publish release with both packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          mapfile -t files < <(find release-assets -maxdepth 1 -type f -print | sort)
+          test "${#files[@]}" -eq 2
+          gh release create "$VERSION" "${files[@]}" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "OneDrive Turbo Downloader $VERSION" \
+            --notes "Paquetes de OneDrive Turbo Downloader para Linux (AppImage) y Windows (EXE)."
